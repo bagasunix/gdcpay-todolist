@@ -17,6 +17,12 @@ import (
 	apperrors "gdcpay-todolist/shared/errors"
 )
 
+const (
+	penaltyKeyPrefix = constants.PrefixRedis + ":ratelimit:penalty:"
+	bucketKeyPrefix  = constants.PrefixRedis + ":ratelimit:bucket:"
+	windowKeyPrefix  = constants.PrefixRedis + ":ratelimit:window:"
+)
+
 // localBucket adalah fallback in-memory ketika Redis down.
 type localBucket struct {
 	tokens float64
@@ -30,10 +36,7 @@ var (
 	localWindowMap = make(map[string]int64)
 )
 
-// ──────────────────────────────────────────────────────────────────────────────
-// PublicRateLimit — token bucket + sliding window per IP.
-// Untuk endpoint publik (register/login).
-// ──────────────────────────────────────────────────────────────────────────────
+// PublicRateLimit token-bucket-limits requests per IP, for public endpoints like register/login.
 func PublicRateLimit(redisClient *redis.Client, cfg *config.RateLimitConfig) fiber.Handler {
 	rate := cfg.PublicRate
 	burst := cfg.PublicBurst
@@ -51,15 +54,13 @@ func PublicRateLimit(redisClient *redis.Client, cfg *config.RateLimitConfig) fib
 			return localLimit(c, ip, rate, burst, window)
 		}
 
-		// 1. Penalty check
-		penaltyKey := fmt.Sprintf("penalty:%s", ip)
+		penaltyKey := penaltyKeyPrefix + ip
 		if v, _ := redisClient.Get(ctx, penaltyKey).Result(); v != "" {
 			c.Set("Retry-After", "300")
 			return apperrors.ErrTooManyRequests("too many requests — temporary block active")
 		}
 
-		// 2. Token bucket (WATCH/MULTI optimistic lock)
-		bucketKey := fmt.Sprintf("rate:tb:%s", ip)
+		bucketKey := bucketKeyPrefix + ip
 		err := redisClient.Watch(ctx, func(tx *redis.Tx) error {
 			vals, err := tx.HMGet(ctx, bucketKey, "tokens", "ts").Result()
 			if err != nil {
@@ -104,7 +105,6 @@ func PublicRateLimit(redisClient *redis.Client, cfg *config.RateLimitConfig) fib
 			return localLimit(c, ip, rate, burst, window)
 		}
 
-		// 3. Sliding window
 		exceeded, adaptive, err := slidingWindow(ctx, redisClient, ip, burst, window)
 		if err != nil {
 			return localLimit(c, ip, rate, burst, window)
@@ -121,10 +121,7 @@ func PublicRateLimit(redisClient *redis.Client, cfg *config.RateLimitConfig) fib
 	}
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// ClientRateLimit — sliding window per authenticated user, keyed off the JWT
-// claims AuthMiddleware puts in context. Must be mounted after AuthMiddleware.
-// ──────────────────────────────────────────────────────────────────────────────
+// ClientRateLimit sliding-window-limits requests per authenticated user; must be mounted after AuthMiddleware.
 func ClientRateLimit(redisClient *redis.Client, cfg *config.RateLimitConfig) fiber.Handler {
 	limit := cfg.AgentLimit
 	window := cfg.AgentWindow
@@ -153,10 +150,6 @@ func ClientRateLimit(redisClient *redis.Client, cfg *config.RateLimitConfig) fib
 	}
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// helpers
-// ──────────────────────────────────────────────────────────────────────────────
-
 func slidingWindow(ctx context.Context, client *redis.Client, id string, limit int, window time.Duration) (exceeded bool, adaptive bool, err error) {
 	now := time.Now().Unix()
 	winSec := int64(window.Seconds())
@@ -166,8 +159,8 @@ func slidingWindow(ctx context.Context, client *redis.Client, id string, limit i
 
 	currWin := now / winSec
 	prevWin := currWin - 1
-	keyCurr := fmt.Sprintf("rate:sw:%s:%d", id, currWin)
-	keyPrev := fmt.Sprintf("rate:sw:%s:%d", id, prevWin)
+	keyCurr := fmt.Sprintf("%s%s:%d", windowKeyPrefix, id, currWin)
+	keyPrev := fmt.Sprintf("%s%s:%d", windowKeyPrefix, id, prevWin)
 
 	pipe := client.TxPipeline()
 	incrCmd := pipe.Incr(ctx, keyCurr)

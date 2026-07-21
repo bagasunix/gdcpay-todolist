@@ -19,10 +19,11 @@ type idempotencyResponse struct {
 
 type redisIdempotencyRepository struct {
 	client *redis.Client
+	prefix string
 }
 
 func (r *redisIdempotencyRepository) TryLock(ctx context.Context, key string, ttl time.Duration) (bool, error) {
-	ok, err := r.client.SetNX(ctx, constants.IdempotencyLockKeyPrefix+key, "locked", ttl).Result()
+	ok, err := r.client.SetNX(ctx, r.prefix+constants.IdempotencyLockKeyPrefix+key, "locked", ttl).Result()
 	if err != nil {
 		return false, apperrors.ErrCache(err)
 	}
@@ -30,14 +31,14 @@ func (r *redisIdempotencyRepository) TryLock(ctx context.Context, key string, tt
 }
 
 func (r *redisIdempotencyRepository) Unlock(ctx context.Context, key string) error {
-	if err := r.client.Del(ctx, constants.IdempotencyLockKeyPrefix+key).Err(); err != nil {
+	if err := r.client.Del(ctx, r.prefix+constants.IdempotencyLockKeyPrefix+key).Err(); err != nil {
 		return apperrors.ErrCache(err)
 	}
 	return nil
 }
 
 func (r *redisIdempotencyRepository) Lookup(ctx context.Context, key string) ([]byte, int, bool, error) {
-	val, err := r.client.Get(ctx, constants.IdempotencyResponseKeyPrefix+key).Bytes()
+	val, err := r.client.Get(ctx, r.prefix+constants.IdempotencyResponseKeyPrefix+key).Bytes()
 	if err == redis.Nil {
 		return nil, 0, false, nil
 	}
@@ -58,12 +59,12 @@ func (r *redisIdempotencyRepository) Cache(ctx context.Context, key string, stat
 	if err != nil {
 		return apperrors.ErrInternal(err)
 	}
-	if err := r.client.Set(ctx, constants.IdempotencyResponseKeyPrefix+key, data, ttl).Err(); err != nil {
+	if err := r.client.Set(ctx, r.prefix+constants.IdempotencyResponseKeyPrefix+key, data, ttl).Err(); err != nil {
 		return apperrors.ErrCache(err)
 	}
 	return nil
 }
 
 func NewIdempotencyRepository(client *redis.Client) repositories.IdempotencyRepository {
-	return &redisIdempotencyRepository{client: client}
+	return &redisIdempotencyRepository{client: client, prefix: constants.PrefixRedis + ":"}
 }
