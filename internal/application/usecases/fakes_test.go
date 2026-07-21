@@ -190,6 +190,31 @@ func (r *mockIdemRepo) Cache(_ context.Context, key string, statusCode int, body
 	return nil
 }
 
+type mockSessionRepo struct {
+	sessions map[string]string
+}
+
+func newMockSessionRepo() *mockSessionRepo {
+	return &mockSessionRepo{sessions: make(map[string]string)}
+}
+
+func (r *mockSessionRepo) Save(_ context.Context, sessionID, userID string, _ time.Duration) error {
+	r.sessions[sessionID] = userID
+	return nil
+}
+
+func (r *mockSessionRepo) Exists(_ context.Context, sessionID string) (bool, error) {
+	_, ok := r.sessions[sessionID]
+	return ok, nil
+}
+
+func (r *mockSessionRepo) Delete(_ context.Context, sessionID string) error {
+	delete(r.sessions, sessionID)
+	return nil
+}
+
+var _ repositories.SessionRepository = (*mockSessionRepo)(nil)
+
 func newLogger() *log.Logger {
 	return &log.Logger{}
 }

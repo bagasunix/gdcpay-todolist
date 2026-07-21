@@ -98,14 +98,17 @@ func TestValidateToken_InvalidSigningMethod(t *testing.T) {
 func TestValidateToken_ValidToken(t *testing.T) {
 	cfg := &config.AuthConfig{JWTSecret: "my-secret", TokenExpiry: time.Hour}
 	repos := &mockRepos{user: newMockUserRepo(), team: newMockTeamRepo()}
-	uc := &authUsecaseImpl{repos: repos, cfg: cfg, logger: newLogger()}
+	sessionRepo := newMockSessionRepo()
+	uc := &authUsecaseImpl{repos: repos, sessionRepo: sessionRepo, cfg: cfg, logger: newLogger()}
 
 	userID := uuid.Must(uuid.NewV7())
 	teamID := uuid.Must(uuid.NewV7())
+	sessionID := uuid.Must(uuid.NewV7()).String()
 
 	claims := entities.AuthClaims{
 		UserID: userID, TeamID: teamID,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        sessionID,
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
@@ -113,6 +116,10 @@ func TestValidateToken_ValidToken(t *testing.T) {
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, _ := token.SignedString([]byte("my-secret"))
+
+	if err := sessionRepo.Save(context.Background(), sessionID, userID.String(), time.Hour); err != nil {
+		t.Fatalf("failed to seed session: %v", err)
+	}
 
 	got, err := uc.ValidateToken(context.Background(), signed)
 	if err != nil {

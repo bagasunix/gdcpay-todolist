@@ -58,6 +58,7 @@ type mockAuthUsecase struct {
 	registerErr error
 	loginOut    appdtos.LoginOutput
 	loginErr    error
+	logoutErr   error
 }
 
 func (m *mockAuthUsecase) Register(_ context.Context, _ appdtos.RegisterInput) (appdtos.RegisterOutput, error) {
@@ -68,6 +69,9 @@ func (m *mockAuthUsecase) Login(_ context.Context, _ appdtos.LoginInput) (appdto
 }
 func (m *mockAuthUsecase) ValidateToken(_ context.Context, _ string) (*entities.AuthClaims, error) {
 	return nil, nil
+}
+func (m *mockAuthUsecase) Logout(_ context.Context, _ string) error {
+	return m.logoutErr
 }
 
 var _ usecases.AuthUsecase = (*mockAuthUsecase)(nil)
@@ -120,8 +124,14 @@ func setupAuthApp(uc *mockAuthUsecase) *fiber.App {
 		}
 	}
 
+	injectSession := func(c fiber.Ctx) error {
+		c.Locals(constants.ContextKeySessionID, "session-123")
+		return c.Next()
+	}
+
 	app.Post("/auth/register", wrap(h.Register))
 	app.Post("/auth/login", wrap(h.Login))
+	app.Post("/auth/logout", injectSession, wrap(h.Logout))
 	return app
 }
 
@@ -380,5 +390,21 @@ func TestAuthHandler_Login_UsecaseError(t *testing.T) {
 	}))
 	if resp.StatusCode != 401 {
 		t.Errorf("status = %d, want 401", resp.StatusCode)
+	}
+}
+
+func TestAuthHandler_Logout_Success(t *testing.T) {
+	app := setupAuthApp(&mockAuthUsecase{})
+	resp, _ := app.Test(newRequest("POST", "/auth/logout", nil))
+	if resp.StatusCode != 204 {
+		t.Errorf("status = %d, want 204", resp.StatusCode)
+	}
+}
+
+func TestAuthHandler_Logout_UsecaseError(t *testing.T) {
+	app := setupAuthApp(&mockAuthUsecase{logoutErr: apperrors.ErrCache(nil)})
+	resp, _ := app.Test(newRequest("POST", "/auth/logout", nil))
+	if resp.StatusCode != 500 {
+		t.Errorf("status = %d, want 500", resp.StatusCode)
 	}
 }

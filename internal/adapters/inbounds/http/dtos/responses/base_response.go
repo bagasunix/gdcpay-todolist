@@ -32,6 +32,7 @@ type ErrorResponse struct {
 	Message   string    `json:"message"`
 	Details   any       `json:"details,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
+	RequestID string    `json:"request_id"`
 }
 
 func GetRequestID(c fiber.Ctx) string {

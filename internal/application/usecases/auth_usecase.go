@@ -11,6 +11,7 @@ import (
 	appdtos "gdcpay-todolist/internal/application/dtos"
 	"gdcpay-todolist/internal/application/mappers"
 	"gdcpay-todolist/internal/domains/entities"
+	"gdcpay-todolist/internal/domains/repositories"
 	"gdcpay-todolist/internal/infrastructure/config"
 	apperrors "gdcpay-todolist/shared/errors"
 	"gdcpay-todolist/shared/helpers"
@@ -20,12 +21,14 @@ type AuthUsecase interface {
 	Register(ctx context.Context, input appdtos.RegisterInput) (appdtos.RegisterOutput, error)
 	Login(ctx context.Context, input appdtos.LoginInput) (appdtos.LoginOutput, error)
 	ValidateToken(ctx context.Context, token string) (*entities.AuthClaims, error)
+	Logout(ctx context.Context, sessionID string) error
 }
 
 type authUsecaseImpl struct {
-	repos  postgresql.Repositories
-	cfg    *config.AuthConfig
-	logger *log.Logger
+	repos       postgresql.Repositories
+	sessionRepo repositories.SessionRepository
+	cfg         *config.AuthConfig
+	logger      *log.Logger
 }
 
 func (u *authUsecaseImpl) Register(ctx context.Context, input appdtos.RegisterInput) (appdtos.RegisterOutput, error) {
@@ -64,10 +67,12 @@ func (u *authUsecaseImpl) Login(ctx context.Context, input appdtos.LoginInput) (
 	}
 
 	now := time.Now()
+	sessionID := helpers.MustGenerateUUIDV4().String()
 	claims := entities.AuthClaims{
 		UserID: user.ID,
 		TeamID: user.TeamID,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        sessionID,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(u.cfg.TokenExpiry)),
 		},
@@ -78,10 +83,14 @@ func (u *authUsecaseImpl) Login(ctx context.Context, input appdtos.LoginInput) (
 		return appdtos.LoginOutput{}, apperrors.ErrInternal(err)
 	}
 
+	if err := u.sessionRepo.Save(ctx, sessionID, user.ID.String(), u.cfg.TokenExpiry); err != nil {
+		return appdtos.LoginOutput{}, err
+	}
+
 	return mappers.ToLoginOutput(signed, u.cfg.TokenExpiry, user), nil
 }
 
-func (u *authUsecaseImpl) ValidateToken(_ context.Context, tokenStr string) (*entities.AuthClaims, error) {
+func (u *authUsecaseImpl) ValidateToken(ctx context.Context, tokenStr string) (*entities.AuthClaims, error) {
 	claims := &entities.AuthClaims{}
 	token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -92,9 +101,22 @@ func (u *authUsecaseImpl) ValidateToken(_ context.Context, tokenStr string) (*en
 	if err != nil || !token.Valid {
 		return nil, apperrors.ErrUnauthorized("invalid or expired token")
 	}
+
+	active, err := u.sessionRepo.Exists(ctx, claims.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, apperrors.ErrUnauthorized("session revoked or expired")
+	}
+
 	return claims, nil
 }
 
-func NewAuthUsecase(repos postgresql.Repositories, cfg *config.AuthConfig, logger *log.Logger) AuthUsecase {
-	return &authUsecaseImpl{repos: repos, cfg: cfg, logger: logger}
+func (u *authUsecaseImpl) Logout(ctx context.Context, sessionID string) error {
+	return u.sessionRepo.Delete(ctx, sessionID)
+}
+
+func NewAuthUsecase(repos postgresql.Repositories, sessionRepo repositories.SessionRepository, cfg *config.AuthConfig, logger *log.Logger) AuthUsecase {
+	return &authUsecaseImpl{repos: repos, sessionRepo: sessionRepo, cfg: cfg, logger: logger}
 }

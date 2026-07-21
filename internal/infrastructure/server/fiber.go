@@ -97,6 +97,7 @@ func newErrorHandler(cfg *config.Config, logger *log.Logger) fiber.ErrorHandler 
 				Message:   msg,
 				Details:   appErr.Details,
 				Timestamp: time.Now(),
+				RequestID: responses.GetRequestID(c),
 			})
 		}
 
@@ -122,6 +123,7 @@ func newErrorHandler(cfg *config.Config, logger *log.Logger) fiber.ErrorHandler 
 			Code:      string(constants.ErrCodeInternal),
 			Message:   msg,
 			Timestamp: time.Now(),
+			RequestID: responses.GetRequestID(c),
 		})
 	}
 }

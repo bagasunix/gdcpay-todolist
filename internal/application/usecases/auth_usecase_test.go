@@ -27,7 +27,7 @@ func setupAuthUsecase() (*authUsecaseImpl, *mockUserRepo, *mockTeamRepo) {
 		TokenExpiry: 24 * time.Hour,
 	}
 
-	uc := &authUsecaseImpl{repos: repos, cfg: cfg, logger: newLogger()}
+	uc := &authUsecaseImpl{repos: repos, sessionRepo: newMockSessionRepo(), cfg: cfg, logger: newLogger()}
 	return uc, userRepo, teamRepo
 }
 

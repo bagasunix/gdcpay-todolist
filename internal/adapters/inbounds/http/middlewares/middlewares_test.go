@@ -29,6 +29,9 @@ func (m *mockAuthUC) Login(_ context.Context, _ appdtos.LoginInput) (appdtos.Log
 func (m *mockAuthUC) ValidateToken(_ context.Context, _ string) (*entities.AuthClaims, error) {
 	return m.claims, m.err
 }
+func (m *mockAuthUC) Logout(_ context.Context, _ string) error {
+	return nil
+}
 
 var _ usecases.AuthUsecase = (*mockAuthUC)(nil)
 

@@ -28,6 +28,7 @@ func SetupRoutes(app *fiber.App, authUC usecases.AuthUsecase, taskUC usecases.Ta
 
 	authGroup := v1.Group("/auth", middlewares.PublicRateLimit(redisClient, &cfg.RateLimit))
 	routers.AuthRoutes(authGroup, authHandler)
+	authGroup.Post("/logout", middlewares.AuthMiddleware(authUC), authHandler.Logout)
 
 	taskGroup := v1.Group("/tasks", middlewares.AuthMiddleware(authUC), middlewares.ClientRateLimit(redisClient, &cfg.RateLimit))
 	routers.TaskRoutes(taskGroup, taskHandler)

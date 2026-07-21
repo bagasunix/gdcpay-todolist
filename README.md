@@ -46,6 +46,7 @@ All endpoints below are prefixed with `/api/v1`.
 |---|---|---|---|
 | POST | `/auth/register` | — | Register a new user under an existing team |
 | POST | `/auth/login` | — | Log in, returns a JWT access token |
+| POST | `/auth/logout` | Bearer | Revoke the current session |
 | POST | `/tasks` | Bearer | Create a task. Requires `Idempotency-Key` header (UUID) |
 | GET | `/tasks` | Bearer | List tasks you own or are assigned to. Query: `status`, `search`, `page`, `limit` |
 | GET | `/tasks/:id` | Bearer | Get a single task (owner or assignee only) |
@@ -75,7 +76,7 @@ Paginated list responses also carry a `meta` block:
 Error responses are always JSON:
 
 ```json
-{"status":"error","code":"VALIDATION_ERROR","message":"validation failed","details":{...},"timestamp":"..."}
+{"status":"error","code":"VALIDATION_ERROR","message":"validation failed","details":{...},"timestamp":"...","request_id":"..."}
 ```
 
 `code` is one of the internal error codes (`BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `DATABASE_ERROR`, `CACHE_ERROR`, `TIMEOUT`); `details` is only present for validation errors. In production (`APP_ENV=production`) 5xx messages are sanitized and never leak internal error strings.
@@ -99,6 +100,8 @@ Clean Architecture in four layers, import direction flowing only inward:
 
 **Rate limiting**: `/api/v1/auth/*` is guarded by `PublicRateLimit` — a Redis token bucket (`RATE_PUBLIC_RATE`/`RATE_PUBLIC_BURST` per IP) plus a sliding-window abuse check that temporarily blocks an IP once it's blown well past its budget. `/api/v1/tasks/*` is guarded by `ClientRateLimit` — a per-user sliding window (`RATE_AGENT_LIMIT` requests per `RATE_AGENT_WINDOW`), keyed off the JWT claims `AuthMiddleware` already put in context. Both fall back to an in-process limiter if Redis is unreachable, so a Redis outage degrades rate limiting instead of removing it. Exceeding a limit returns `429` with code `TOO_MANY_REQUESTS`.
 
+**Sessions**: `POST /auth/login` writes the JWT's `jti` claim to Redis (key TTL = token expiry), so the JWT alone isn't enough to stay authenticated — `ValidateToken` also checks that its session is still present. `POST /auth/logout` deletes that key, which immediately invalidates the token everywhere even though it hasn't expired yet. Without this, a JWT would stay valid until it naturally expires with no way to revoke it early.
+
 ## Manual verification (needs a running Postgres/Redis)
 
 1. `docker compose up -d --build`, then `POST /api/v1/auth/login` with `alice@example.com` / `password123`, save the token.
@@ -106,3 +109,4 @@ Clean Architecture in four layers, import direction flowing only inward:
 3. `POST /api/v1/tasks/:id/assign` with `assignee_id` = `budi@example.com`'s user ID (same team as Alice) — should succeed, `task_logs` should gain one row, and `docker compose logs api` should show the mocked "notification sent" log line.
 4. Retry step 3 with an assignee from the Marketing team (citra/dedi) — should fail with `400 BAD_REQUEST` and no `task_logs` row should be inserted, and the task's `assignee_id` must be unchanged.
 5. `GET /api/v1/tasks?status=pending&search=report&page=1&limit=5` — confirm filtering, search and pagination all apply together.
+6. `POST /api/v1/auth/logout` with Alice's token, then retry `GET /api/v1/tasks` with the same token — should now fail with `401 UNAUTHORIZED` even though the JWT itself hasn't expired.

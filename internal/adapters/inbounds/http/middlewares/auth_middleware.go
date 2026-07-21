@@ -25,6 +25,7 @@ func AuthMiddleware(authUC usecases.AuthUsecase) fiber.Handler {
 
 		c.Locals(constants.ContextKeyUserID, claims.UserID)
 		c.Locals(constants.ContextKeyTeamID, claims.TeamID)
+		c.Locals(constants.ContextKeySessionID, claims.ID)
 		return c.Next()
 	}
 }

@@ -40,9 +40,10 @@ func NewBootstrap(ctx context.Context, cfg *config.Config, logger *log.Logger) (
 
 	repos := postgresql.NewRepositoriesPostgres(db)
 	idemRepo := cache.NewIdempotencyRepository(redisClient)
+	sessionRepo := cache.NewSessionRepository(redisClient)
 
 	return &Bootstrap{
-		Auth:  usecases.NewAuthUsecase(repos, &cfg.Auth, logger),
+		Auth:  usecases.NewAuthUsecase(repos, sessionRepo, &cfg.Auth, logger),
 		Task:  usecases.NewTaskUsecase(repos, idemRepo, logger),
 		Repos: repos,
 		Redis: redisClient,

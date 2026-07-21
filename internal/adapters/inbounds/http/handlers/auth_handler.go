@@ -7,6 +7,7 @@ import (
 	"gdcpay-todolist/internal/adapters/inbounds/http/dtos/responses"
 	"gdcpay-todolist/internal/application/mappers"
 	"gdcpay-todolist/internal/application/usecases"
+	"gdcpay-todolist/shared/constants"
 	apperrors "gdcpay-todolist/shared/errors"
 )
 
@@ -53,4 +54,12 @@ func (h *AuthHandler) Login(c fiber.Ctx) error {
 		return err
 	}
 	return responses.OK(c, mappers.ToLoginResponse(output))
+}
+
+func (h *AuthHandler) Logout(c fiber.Ctx) error {
+	sessionID, _ := c.Locals(constants.ContextKeySessionID).(string)
+	if err := h.uc.Logout(c.Context(), sessionID); err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
