@@ -19,8 +19,8 @@ type Bootstrap struct {
 	Auth  usecases.AuthUsecase
 	Task  usecases.TaskUsecase
 	Repos postgresql.Repositories
+	Redis *redis.Client
 	db    *gorm.DB
-	redis *redis.Client
 }
 
 func NewBootstrap(ctx context.Context, cfg *config.Config, logger *log.Logger) (*Bootstrap, error) {
@@ -45,14 +45,14 @@ func NewBootstrap(ctx context.Context, cfg *config.Config, logger *log.Logger) (
 		Auth:  usecases.NewAuthUsecase(repos, &cfg.Auth, logger),
 		Task:  usecases.NewTaskUsecase(repos, idemRepo, logger),
 		Repos: repos,
+		Redis: redisClient,
 		db:    db,
-		redis: redisClient,
 	}, nil
 }
 
 func (b *Bootstrap) Close(logger *log.Logger) {
-	if b.redis != nil {
-		if err := b.redis.Close(); err != nil {
+	if b.Redis != nil {
+		if err := b.Redis.Close(); err != nil {
 			logger.Warn().Err(err).Msg("error closing redis")
 		}
 	}

@@ -41,16 +41,14 @@ func canAccessTask(task *entities.Task, userID uuid.UUID) bool {
 }
 
 func (u *taskUsecaseImpl) CreateTask(ctx context.Context, input appdtos.CreateTaskInput) (appdtos.TaskOutput, error) {
-	lockKey := constants.IdempotencyPrefix + input.IdempotencyKey
-
-	acquired, err := u.idemRepo.TryLock(ctx, lockKey, constants.IdempotencyLockTTL)
+	acquired, err := u.idemRepo.TryLock(ctx, input.IdempotencyKey, constants.IdempotencyLockTTL)
 	if err != nil {
 		return appdtos.TaskOutput{}, apperrors.ErrCache(err)
 	}
 	if !acquired {
 		return u.waitForIdempotentTask(ctx, input)
 	}
-	defer u.idemRepo.Unlock(ctx, lockKey)
+	defer u.idemRepo.Unlock(ctx, input.IdempotencyKey)
 
 	body, statusCode, found, err := u.idemRepo.Lookup(ctx, input.IdempotencyKey)
 	if err != nil {

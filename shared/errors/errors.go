@@ -94,6 +94,8 @@ func ErrNotFound(resource string) *AppError {
 
 func ErrConflict(message string) *AppError { return New(constants.ErrCodeConflict, message) }
 
+func ErrTooManyRequests(message string) *AppError { return New(constants.ErrCodeTooManyRequests, message) }
+
 func ErrInternal(err error) *AppError {
 	return Wrap(constants.ErrCodeInternal, "internal server error", err)
 }

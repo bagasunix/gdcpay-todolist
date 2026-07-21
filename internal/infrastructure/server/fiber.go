@@ -26,18 +26,17 @@ type FiberServer struct {
 
 func NewFiberServer(_ context.Context, cfg *config.Config, logger *log.Logger) *FiberServer {
 	app := fiber.New(fiber.Config{
-		AppName:       cfg.App.Name,
-		UnescapePath:  true,
-		StrictRouting: true,
-		JSONEncoder:   sonic.Marshal,
-		JSONDecoder:   sonic.Unmarshal,
-		ErrorHandler:  newErrorHandler(cfg, logger),
+		AppName:      cfg.App.Name,
+		UnescapePath: true,
+		JSONEncoder:  sonic.Marshal,
+		JSONDecoder:  sonic.Unmarshal,
+		ErrorHandler: newErrorHandler(cfg, logger),
 	})
 
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: []string{"*"},
-		AllowHeaders: []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "X-Signature"},
-		AllowMethods: []string{"GET", "POST", "OPTIONS"},
+		AllowOrigins: cfg.CORS.Origins(),
+		AllowHeaders: cfg.CORS.Headers(),
+		AllowMethods: cfg.CORS.Methods(),
 	}))
 
 	app.Use(compress.New(compress.Config{
@@ -93,9 +92,11 @@ func newErrorHandler(cfg *config.Config, logger *log.Logger) fiber.ErrorHandler 
 			}
 
 			return c.Status(appErr.HTTPStatus()).JSON(responses.ErrorResponse{
-				Code:    string(appErr.Code),
-				Message: msg,
-				Details: appErr.Details,
+				Status:    "error",
+				Code:      string(appErr.Code),
+				Message:   msg,
+				Details:   appErr.Details,
+				Timestamp: time.Now(),
 			})
 		}
 
@@ -117,8 +118,10 @@ func newErrorHandler(cfg *config.Config, logger *log.Logger) fiber.ErrorHandler 
 			Msg("unhandled error")
 
 		return c.Status(httpCode).JSON(responses.ErrorResponse{
-			Code:    string(constants.ErrCodeInternal),
-			Message: msg,
+			Status:    "error",
+			Code:      string(constants.ErrCodeInternal),
+			Message:   msg,
+			Timestamp: time.Now(),
 		})
 	}
 }

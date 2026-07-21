@@ -27,7 +27,7 @@ type DatabaseConfig struct {
 	Port            int           `yaml:"port"              env:"DB_PORT"              env-default:"5432"`
 	User            string        `yaml:"user"              env:"DB_USER"              env-default:"postgres"`
 	Password        string        `yaml:"password"          env:"DB_PASSWORD"`
-	Name            string        `yaml:"name"              env:"DB_NAME"              env-default:"spe-test"`
+	Name            string        `yaml:"name"              env:"DB_NAME"              env-default:"gdcpay-todolist"`
 	SSLMode         string        `yaml:"sslmode"           env:"DB_SSLMODE"           env-default:"disable"`
 	MaxOpenConns    int           `yaml:"max_open_conns"    env:"DB_MAX_OPEN_CONNS"    env-default:"25"`
 	MaxIdleConns    int           `yaml:"max_idle_conns"    env:"DB_MAX_IDLE_CONNS"    env-default:"5"`
@@ -52,9 +52,8 @@ type LoggerConfig struct {
 }
 
 type AuthConfig struct {
-	JWTSecret    string        `yaml:"jwt_secret"      env:"JWT_SECRET"       env-default:"change-me-in-production"`
-	TokenExpiry  time.Duration `yaml:"token_expiry"    env:"JWT_TOKEN_EXPIRY" env-default:"24h"`
-	SignatureKey string        `yaml:"signature_key"   env:"SIGNATURE_KEY"`
+	JWTSecret   string        `yaml:"jwt_secret"   env:"JWT_SECRET"       env-default:"change-me-in-production"`
+	TokenExpiry time.Duration `yaml:"token_expiry" env:"JWT_TOKEN_EXPIRY" env-default:"24h"`
 }
 
 type RateLimitConfig struct {
@@ -64,19 +63,12 @@ type RateLimitConfig struct {
 	AgentWindow time.Duration `yaml:"agent_window" env:"RATE_AGENT_WINDOW" env-default:"1m"`
 }
 
-type AsynqConfig struct {
-	MonitorPort     int    `yaml:"monitor_port"     env:"ASYNQ_MONITOR_PORT"     env-default:"9090"`
-	MonitorUser     string `yaml:"monitor_user"     env:"ASYNQ_MONITOR_USER"     env-default:"admin"`
-	MonitorPassword string `yaml:"monitor_password" env:"ASYNQ_MONITOR_PASSWORD"`
-}
-
 type CORSConfig struct {
 	AllowOrigins string `yaml:"allow_origins" env:"CORS_ALLOW_ORIGINS" env-default:"*"`
 	AllowHeaders string `yaml:"allow_headers" env:"CORS_ALLOW_HEADERS" env-default:"Origin,Content-Type,Accept,Authorization,X-Requested-With,X-Signature"`
-	AllowMethods string `yaml:"allow_methods" env:"CORS_ALLOW_METHODS" env-default:"GET,POST,OPTIONS"`
+	AllowMethods string `yaml:"allow_methods" env:"CORS_ALLOW_METHODS" env-default:"GET,POST,PUT,DELETE,OPTIONS"`
 }
 
-// Origins returns the parsed list of allowed origins.
 func (c *CORSConfig) Origins() []string {
 	if c.AllowOrigins == "" {
 		return []string{"*"}
@@ -92,7 +84,6 @@ func (c *CORSConfig) Origins() []string {
 	return origins
 }
 
-// Headers returns the parsed list of allowed headers.
 func (c *CORSConfig) Headers() []string {
 	if c.AllowHeaders == "" {
 		return []string{"Origin", "Content-Type", "Accept", "Authorization"}
@@ -108,7 +99,6 @@ func (c *CORSConfig) Headers() []string {
 	return headers
 }
 
-// Methods returns the parsed list of allowed methods.
 func (c *CORSConfig) Methods() []string {
 	if c.AllowMethods == "" {
 		return []string{"GET", "POST", "OPTIONS"}
@@ -131,7 +121,6 @@ type Config struct {
 	Logger    LoggerConfig    `yaml:"logger"`
 	Auth      AuthConfig      `yaml:"auth"`
 	RateLimit RateLimitConfig `yaml:"rate_limit"`
-	Asynq     AsynqConfig     `yaml:"asynq"`
 	CORS      CORSConfig      `yaml:"cors"`
 }
 
