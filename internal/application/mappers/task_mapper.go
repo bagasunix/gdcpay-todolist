@@ -2,7 +2,7 @@ package mappers
 
 import (
 	"gdcpay-todolist/internal/adapters/inbounds/http/dtos/responses"
-	appdtos "gdcpay-todolist/internal/applications/dtos"
+	appdtos "gdcpay-todolist/internal/application/dtos"
 	"gdcpay-todolist/internal/domains/entities"
 	"gdcpay-todolist/internal/domains/repositories"
 )

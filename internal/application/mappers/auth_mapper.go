@@ -3,7 +3,7 @@ package mappers
 import (
 	"time"
 
-	appdtos "gdcpay-todolist/internal/applications/dtos"
+	appdtos "gdcpay-todolist/internal/application/dtos"
 	"gdcpay-todolist/internal/domains/entities"
 )
 

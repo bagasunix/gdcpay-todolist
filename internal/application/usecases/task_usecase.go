@@ -9,8 +9,8 @@ import (
 	"github.com/phuslu/log"
 
 	"gdcpay-todolist/internal/adapters/outbounds/persistence/postgresql"
-	appdtos "gdcpay-todolist/internal/applications/dtos"
-	"gdcpay-todolist/internal/applications/mappers"
+	appdtos "gdcpay-todolist/internal/application/dtos"
+	"gdcpay-todolist/internal/application/mappers"
 	"gdcpay-todolist/internal/domains/entities"
 	"gdcpay-todolist/internal/domains/repositories"
 	"gdcpay-todolist/shared/constants"
