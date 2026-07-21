@@ -3,9 +3,7 @@ package constants
 import "time"
 
 const (
-	IdempotencyPrefix = "idem:"
-	IdempotencyTTL    = 24 * time.Hour
-
-	TaskTypeTaskLog = "task_log:create"
-	QueueTaskLog    = "task_log"
+	IdempotencyPrefix  = "idem:"
+	IdempotencyLockTTL = 10 * time.Second
+	IdempotencyWindow  = 24 * time.Hour
 )

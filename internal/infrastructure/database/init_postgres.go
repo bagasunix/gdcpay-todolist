@@ -11,7 +11,6 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
-	"gorm.io/plugin/dbresolver"
 
 	"gdcpay-todolist/internal/infrastructure/config"
 )
@@ -33,21 +32,15 @@ func NewDatabase(ctx context.Context, cfg *config.Config, logger *log.Logger) (*
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 
-	if err := db.Use(dbresolver.Register(dbresolver.Config{}).
-		SetMaxOpenConns(cfg.Database.MaxOpenConns).
-		SetMaxIdleConns(cfg.Database.MaxIdleConns).
-		SetConnMaxLifetime(cfg.Database.ConnMaxLifetime).
-		SetConnMaxIdleTime(cfg.Database.ConnMaxIdleTime),
-	); err != nil {
-		logger.Error().Err(err).Msg("failed to configure connection pool")
-		return nil, fmt.Errorf("configure pool: %w", err)
-	}
-
 	sqlDB, err := db.DB()
 	if err != nil {
 		logger.Error().Err(err).Msg("failed to get sql.DB instance")
 		return nil, fmt.Errorf("get sql.DB: %w", err)
 	}
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
+	sqlDB.SetConnMaxIdleTime(cfg.Database.ConnMaxIdleTime)
 
 	const maxRetries = 5
 	var pingErr error
