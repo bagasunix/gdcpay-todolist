@@ -8,6 +8,8 @@ import (
 
 	"github.com/gofrs/uuid"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	appdtos "gdcpay-todolist/internal/application/dtos"
 	"gdcpay-todolist/internal/domains/entities"
@@ -17,28 +19,14 @@ import (
 	apperrors "gdcpay-todolist/shared/errors"
 )
 
-type errorUserRepo struct {
-	*mockUserRepo
-	createErr error
-	findErr   error
-}
-
-func (r *errorUserRepo) Create(ctx context.Context, user *entities.User) error {
-	if r.createErr != nil {
-		return r.createErr
-	}
-	return r.mockUserRepo.Create(ctx, user)
-}
-
-func (r *errorUserRepo) FindByEmail(ctx context.Context, email string) repositories.SingleResult[*entities.User] {
-	if r.findErr != nil {
-		return repositories.SingleResult[*entities.User]{Error: r.findErr}
-	}
-	return r.mockUserRepo.FindByEmail(ctx, email)
-}
 
 func TestRegister_CreateUserError(t *testing.T) {
-	userRepo := &errorUserRepo{mockUserRepo: newMockUserRepo(), createErr: errors.New("duplicate email")}
+	userRepo := &errorUserRepo{
+		mockUserRepo: newMockUserRepo(),
+		createFn: func(_ context.Context, _ *entities.User) error {
+			return errors.New("duplicate email")
+		},
+	}
 	teamRepo := newMockTeamRepo()
 
 	teamID := uuid.Must(uuid.NewV7())
@@ -51,27 +39,29 @@ func TestRegister_CreateUserError(t *testing.T) {
 	_, err := uc.Register(context.Background(), appdtos.RegisterInput{
 		TeamID: teamID, Name: "X", Email: "x@t.com", Password: "secret123",
 	})
-	if err == nil {
-		t.Error("should fail when user create fails")
-	}
+	assert.Error(t, err)
 }
 
+
 func TestLogin_FindByEmailError(t *testing.T) {
-	userRepo := &errorUserRepo{mockUserRepo: newMockUserRepo(), findErr: errors.New("db error")}
+	userRepo := &errorUserRepo{
+		mockUserRepo: newMockUserRepo(),
+		findFn: func(_ context.Context, _ string) repositories.SingleResult[*entities.User] {
+			return repositories.SingleResult[*entities.User]{Error: errors.New("db error")}
+		},
+	}
 
 	repos := &mockRepos{user: userRepo, team: newMockTeamRepo()}
 	cfg := &config.AuthConfig{JWTSecret: "s", TokenExpiry: time.Hour}
 	uc := &authUsecaseImpl{repos: repos, cfg: cfg, logger: newLogger()}
 
 	_, err := uc.Login(context.Background(), appdtos.LoginInput{Email: "x@t.com", Password: "p"})
-	if err == nil {
-		t.Error("should fail when FindByEmail errors")
-	}
+	require.Error(t, err)
 	appErr := apperrors.AsAppError(err)
-	if appErr == nil || appErr.Code != constants.ErrCodeUnauthorized {
-		t.Errorf("expected UNAUTHORIZED, got %v", err)
-	}
+	require.NotNil(t, appErr)
+	assert.Equal(t, constants.ErrCodeUnauthorized, appErr.Code)
 }
+
 
 func TestValidateToken_InvalidSigningMethod(t *testing.T) {
 	cfg := &config.AuthConfig{JWTSecret: "test-secret", TokenExpiry: time.Hour}
@@ -90,9 +80,7 @@ func TestValidateToken_InvalidSigningMethod(t *testing.T) {
 	signed, _ := token.SignedString(jwt.UnsafeAllowNoneSignatureType)
 
 	_, err := uc.ValidateToken(context.Background(), signed)
-	if err == nil {
-		t.Error("should fail for none signing method")
-	}
+	assert.Error(t, err)
 }
 
 func TestValidateToken_ValidToken(t *testing.T) {
@@ -117,15 +105,10 @@ func TestValidateToken_ValidToken(t *testing.T) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, _ := token.SignedString([]byte("my-secret"))
 
-	if err := sessionRepo.Save(context.Background(), sessionID, userID.String(), time.Hour); err != nil {
-		t.Fatalf("failed to seed session: %v", err)
-	}
+	require.NoError(t, sessionRepo.Save(context.Background(), sessionID, userID.String(), time.Hour))
 
 	got, err := uc.ValidateToken(context.Background(), signed)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.UserID != userID || got.TeamID != teamID {
-		t.Error("claims mismatch")
-	}
+	require.NoError(t, err)
+	assert.Equal(t, userID, got.UserID)
+	assert.Equal(t, teamID, got.TeamID)
 }

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/gofrs/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	appdtos "gdcpay-todolist/internal/application/dtos"
 	"gdcpay-todolist/internal/domains/entities"
@@ -14,17 +16,6 @@ import (
 	apperrors "gdcpay-todolist/shared/errors"
 )
 
-type errorTaskRepo struct {
-	*mockTaskRepo
-	findErr error
-}
-
-func (r *errorTaskRepo) FindAll(_ context.Context, filter repositories.TaskFilter) repositories.SliceResult[*entities.Task] {
-	if r.findErr != nil {
-		return repositories.SliceResult[*entities.Task]{Error: r.findErr}
-	}
-	return r.mockTaskRepo.FindAll(nil, filter)
-}
 
 func TestCreateTask_TryLockError(t *testing.T) {
 	taskRepo := newMockTaskRepo()
@@ -39,17 +30,20 @@ func TestCreateTask_TryLockError(t *testing.T) {
 	_, err := uc.CreateTask(context.Background(), appdtos.CreateTaskInput{
 		IdempotencyKey: "k", UserID: uuid.Must(uuid.NewV7()), Title: "T",
 	})
-	if err == nil {
-		t.Error("should fail when TryLock errors")
-	}
+	require.Error(t, err)
 	appErr := apperrors.AsAppError(err)
-	if appErr == nil || appErr.Code != constants.ErrCodeCache {
-		t.Errorf("expected CACHE_ERROR, got %v", err)
-	}
+	require.NotNil(t, appErr)
+	assert.Equal(t, constants.ErrCodeCache, appErr.Code)
 }
 
+
 func TestListTasks_RepoError(t *testing.T) {
-	taskRepo := &errorTaskRepo{mockTaskRepo: newMockTaskRepo(), findErr: errors.New("db timeout")}
+	taskRepo := &errorTaskRepo{
+		mockTaskRepo: newMockTaskRepo(),
+		findAllFn: func(_ context.Context, _ repositories.TaskFilter) repositories.SliceResult[*entities.Task] {
+			return repositories.SliceResult[*entities.Task]{Error: errors.New("db timeout")}
+		},
+	}
 
 	repos := &mockRepos{
 		task: taskRepo, user: newMockUserRepo(), taskLog: &mockTaskLogRepo{}, tx: &mockTxManager{},
@@ -59,10 +53,9 @@ func TestListTasks_RepoError(t *testing.T) {
 	_, err := uc.ListTasks(context.Background(), appdtos.ListTasksInput{
 		UserID: uuid.Must(uuid.NewV7()), Page: 1, Limit: 10,
 	})
-	if err == nil {
-		t.Error("should fail when repo errors")
-	}
+	assert.Error(t, err)
 }
+
 
 func TestUpdateTask_Forbidden_AssigneeAllowed(t *testing.T) {
 	uc, taskRepo, _, _ := setupTaskUsecase()
@@ -80,13 +73,10 @@ func TestUpdateTask_Forbidden_AssigneeAllowed(t *testing.T) {
 	out, err := uc.UpdateTask(ctx, appdtos.UpdateTaskInput{
 		UserID: assignee, TaskID: taskID, Title: "New", Status: "done",
 	})
-	if err != nil {
-		t.Fatalf("assignee should be allowed to update: %v", err)
-	}
-	if out.Title != "New" {
-		t.Error("title not updated")
-	}
+	require.NoError(t, err)
+	assert.Equal(t, "New", out.Title)
 }
+
 
 func TestDeleteTask_Forbidden_AssigneeCannotDelete(t *testing.T) {
 	uc, taskRepo, _, _ := setupTaskUsecase()
@@ -101,10 +91,9 @@ func TestDeleteTask_Forbidden_AssigneeCannotDelete(t *testing.T) {
 	}
 
 	err := uc.DeleteTask(ctx, appdtos.DeleteTaskInput{UserID: assignee, TaskID: taskID})
-	if err == nil {
-		t.Error("assignee should NOT be able to delete")
-	}
+	assert.Error(t, err)
 }
+
 
 func TestAssignTask_TaskNotFound(t *testing.T) {
 	taskRepo := newMockTaskRepo()
@@ -118,9 +107,7 @@ func TestAssignTask_TaskNotFound(t *testing.T) {
 	_, err := uc.AssignTask(context.Background(), appdtos.AssignTaskInput{
 		ActorUserID: uuid.Must(uuid.NewV7()), TaskID: uuid.Must(uuid.NewV7()), NewAssigneeID: uuid.Must(uuid.NewV7()),
 	})
-	if err == nil {
-		t.Error("should fail when task not found")
-	}
+	assert.Error(t, err)
 }
 
 func TestAssignTask_AssigneeNotFound(t *testing.T) {
@@ -144,11 +131,8 @@ func TestAssignTask_AssigneeNotFound(t *testing.T) {
 	_, err := uc.AssignTask(context.Background(), appdtos.AssignTaskInput{
 		ActorUserID: owner.ID, TaskID: taskID, NewAssigneeID: uuid.Must(uuid.NewV7()),
 	})
-	if err == nil {
-		t.Error("should fail when assignee not found")
-	}
+	require.Error(t, err)
 	appErr := apperrors.AsAppError(err)
-	if appErr == nil || appErr.Code != constants.ErrCodeNotFound {
-		t.Errorf("expected NOT_FOUND, got %v", err)
-	}
+	require.NotNil(t, appErr)
+	assert.Equal(t, constants.ErrCodeNotFound, appErr.Code)
 }

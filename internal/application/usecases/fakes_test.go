@@ -2,6 +2,8 @@ package usecases
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"time"
 
 	"github.com/gofrs/uuid"
@@ -21,11 +23,11 @@ type mockRepos struct {
 	tx      repositories.TxManager
 }
 
-func (m *mockRepos) GetUser() repositories.UserRepository      { return m.user }
-func (m *mockRepos) GetTeam() repositories.TeamRepository      { return m.team }
-func (m *mockRepos) GetTask() repositories.TaskRepository      { return m.task }
+func (m *mockRepos) GetUser() repositories.UserRepository       { return m.user }
+func (m *mockRepos) GetTeam() repositories.TeamRepository       { return m.team }
+func (m *mockRepos) GetTask() repositories.TaskRepository       { return m.task }
 func (m *mockRepos) GetTaskLog() repositories.TaskLogRepository { return m.taskLog }
-func (m *mockRepos) GetTxManager() repositories.TxManager     { return m.tx }
+func (m *mockRepos) GetTxManager() repositories.TxManager       { return m.tx }
 
 var _ postgresql.Repositories = (*mockRepos)(nil)
 
@@ -51,7 +53,7 @@ func (r *mockTaskRepo) FindByID(_ context.Context, id uuid.UUID) repositories.Si
 }
 
 func (r *mockTaskRepo) FindByIDForUpdate(_ context.Context, id uuid.UUID) repositories.SingleResult[*entities.Task] {
-	return r.FindByID(nil, id)
+	return r.FindByID(context.TODO(), id)
 }
 
 func (r *mockTaskRepo) FindAll(_ context.Context, filter repositories.TaskFilter) repositories.SliceResult[*entities.Task] {
@@ -214,6 +216,42 @@ func (r *mockSessionRepo) Delete(_ context.Context, sessionID string) error {
 }
 
 var _ repositories.SessionRepository = (*mockSessionRepo)(nil)
+
+type errorUserRepo struct {
+	*mockUserRepo
+	createFn func(ctx context.Context, user *entities.User) error
+	findFn   func(ctx context.Context, email string) repositories.SingleResult[*entities.User]
+}
+
+func (r *errorUserRepo) Create(ctx context.Context, user *entities.User) error {
+	if r.createFn != nil {
+		return r.createFn(ctx, user)
+	}
+	return r.mockUserRepo.Create(ctx, user)
+}
+
+func (r *errorUserRepo) FindByEmail(ctx context.Context, email string) repositories.SingleResult[*entities.User] {
+	if r.findFn != nil {
+		return r.findFn(ctx, email)
+	}
+	return r.mockUserRepo.FindByEmail(ctx, email)
+}
+
+type errorTaskRepo struct {
+	*mockTaskRepo
+	findAllFn func(ctx context.Context, filter repositories.TaskFilter) repositories.SliceResult[*entities.Task]
+}
+
+func (r *errorTaskRepo) FindAll(ctx context.Context, filter repositories.TaskFilter) repositories.SliceResult[*entities.Task] {
+	if r.findAllFn != nil {
+		return r.findAllFn(ctx, filter)
+	}
+	return r.mockTaskRepo.FindAll(ctx, filter)
+}
+
+func discardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
 
 func newLogger() *log.Logger {
 	return &log.Logger{}

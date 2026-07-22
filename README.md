@@ -38,6 +38,17 @@ All seeded users share the password `password123`:
 
 Team IDs (needed for `POST /api/v1/auth/register`): Engineering = `11111111-1111-1111-1111-111111111111`, Marketing = `22222222-2222-2222-2222-222222222222`. Registration links a new user to an existing team; there is no team-creation endpoint, so use one of these two seeded teams (or an existing user's `team_id`).
 
+## Testing
+
+```bash
+go test ./...                          # all tests
+go test -race ./...                    # with race detector
+go test -cover ./...                   # per-package coverage
+go test -coverprofile=c.out ./...      # full report, then: go tool cover -func=c.out
+```
+
+Tests mirror source layout — `auth_handler_test.go` covers `auth_handler.go`, `task_usecase_test.go` covers `task_usecase.go`, etc. Shared fakes (map-backed repo stubs) live in `fakes_test.go`; error-injecting variants use fn fields for per-test behavior.
+
 ## Endpoints
 
 All endpoints below are prefixed with `/api/v1`.
