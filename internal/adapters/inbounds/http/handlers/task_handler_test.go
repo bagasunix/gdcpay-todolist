@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -247,4 +248,151 @@ func TestTaskHandler_Assign_InvalidAssigneeID(t *testing.T) {
 
 	resp, _ := app.Test(newRequest("POST", "/tasks/"+uuid.Must(uuid.NewV7()).String()+"/assign", map[string]string{"assignee_id": "bad"}))
 	assert.Equal(t, 400, resp.StatusCode)
+}
+
+func TestTaskHandler_Assign_Success(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+	assigneeID := uuid.Must(uuid.NewV7())
+
+	app := setupTaskApp(&mockTaskUsecase{
+		assignFn: func(_ context.Context, _ appdtos.AssignTaskInput) (appdtos.TaskOutput, error) {
+			return appdtos.TaskOutput{
+				ID: taskID, Title: "Reassigned", Status: "pending", AssigneeID: &assigneeID,
+			}, nil
+		},
+	})
+
+	req := newRequest("POST", "/tasks/"+taskID.String()+"/assign", map[string]string{"assignee_id": assigneeID.String()})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 200, resp.StatusCode)
+}
+
+func TestTaskHandler_Assign_InvalidTaskID(t *testing.T) {
+	app := setupTaskApp(&mockTaskUsecase{})
+	assigneeID := uuid.Must(uuid.NewV7())
+
+	req := newRequest("POST", "/tasks/bad-id/assign", map[string]string{"assignee_id": assigneeID.String()})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 400, resp.StatusCode)
+}
+
+func TestTaskHandler_Assign_UsecaseError(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+	assigneeID := uuid.Must(uuid.NewV7())
+
+	app := setupTaskApp(&mockTaskUsecase{
+		assignFn: func(_ context.Context, _ appdtos.AssignTaskInput) (appdtos.TaskOutput, error) {
+			return appdtos.TaskOutput{}, apperrors.ErrForbidden("not allowed")
+		},
+	})
+
+	req := newRequest("POST", "/tasks/"+taskID.String()+"/assign", map[string]string{"assignee_id": assigneeID.String()})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 403, resp.StatusCode)
+}
+
+func TestTaskHandler_Update_Success(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+
+	app := setupTaskApp(&mockTaskUsecase{
+		updateFn: func(_ context.Context, _ appdtos.UpdateTaskInput) (appdtos.TaskOutput, error) {
+			return appdtos.TaskOutput{
+				ID: taskID, Title: "Updated", Description: "New desc", Status: "done",
+			}, nil
+		},
+	})
+
+	req := newRequest("PUT", "/tasks/"+taskID.String(), map[string]string{
+		"title": "Updated", "description": "New desc", "status": "done",
+	})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 200, resp.StatusCode)
+}
+
+func TestTaskHandler_Update_InvalidTaskID(t *testing.T) {
+	app := setupTaskApp(&mockTaskUsecase{})
+
+	req := newRequest("PUT", "/tasks/bad-id", map[string]string{
+		"title": "Updated", "status": "done",
+	})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 400, resp.StatusCode)
+}
+
+func TestTaskHandler_Update_MissingTitle(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+	app := setupTaskApp(&mockTaskUsecase{})
+
+	req := newRequest("PUT", "/tasks/"+taskID.String(), map[string]string{
+		"description": "no title", "status": "done",
+	})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 422, resp.StatusCode)
+}
+
+func TestTaskHandler_Update_InvalidStatus(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+	app := setupTaskApp(&mockTaskUsecase{})
+
+	req := newRequest("PUT", "/tasks/"+taskID.String(), map[string]string{
+		"title": "X", "status": "invalid_status",
+	})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 422, resp.StatusCode)
+}
+
+func TestTaskHandler_Update_UsecaseError(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+	app := setupTaskApp(&mockTaskUsecase{
+		updateFn: func(_ context.Context, _ appdtos.UpdateTaskInput) (appdtos.TaskOutput, error) {
+			return appdtos.TaskOutput{}, apperrors.ErrForbidden("no access")
+		},
+	})
+
+	req := newRequest("PUT", "/tasks/"+taskID.String(), map[string]string{
+		"title": "X", "status": "done",
+	})
+	resp, _ := app.Test(req)
+	assert.Equal(t, 403, resp.StatusCode)
+}
+
+func TestTaskHandler_List_WithQueryParams(t *testing.T) {
+	app := setupTaskApp(&mockTaskUsecase{
+		listFn: func(_ context.Context, input appdtos.ListTasksInput) (appdtos.ListTasksOutput, error) {
+			assert.Equal(t, "done", input.Status)
+			assert.Equal(t, "keyword", input.Search)
+			assert.Equal(t, 2, input.Page)
+			assert.Equal(t, 5, input.Limit)
+			return appdtos.ListTasksOutput{
+				Tasks:      []appdtos.TaskOutput{{ID: uuid.Must(uuid.NewV7()), Title: "Filtered"}},
+				Total:      1, Page: 2, Limit: 5, TotalPages: 1, HasNext: false, HasPrev: true,
+			}, nil
+		},
+	})
+
+	resp, _ := app.Test(newRequest("GET", "/tasks?status=done&search=keyword&page=2&limit=5", nil))
+	assert.Equal(t, 200, resp.StatusCode)
+}
+
+func TestTaskHandler_List_UsecaseError(t *testing.T) {
+	app := setupTaskApp(&mockTaskUsecase{
+		listFn: func(_ context.Context, _ appdtos.ListTasksInput) (appdtos.ListTasksOutput, error) {
+			return appdtos.ListTasksOutput{}, apperrors.ErrInternal(errors.New("db failure"))
+		},
+	})
+
+	resp, _ := app.Test(newRequest("GET", "/tasks", nil))
+	assert.Equal(t, 500, resp.StatusCode)
+}
+
+func TestTaskHandler_Delete_UsecaseError(t *testing.T) {
+	taskID := uuid.Must(uuid.NewV7())
+	app := setupTaskApp(&mockTaskUsecase{
+		deleteFn: func(_ context.Context, _ appdtos.DeleteTaskInput) error {
+			return apperrors.ErrForbidden("only owner")
+		},
+	})
+
+	resp, _ := app.Test(newRequest("DELETE", "/tasks/"+taskID.String(), nil))
+	assert.Equal(t, 403, resp.StatusCode)
 }
