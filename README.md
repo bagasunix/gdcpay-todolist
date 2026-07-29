@@ -1,4 +1,4 @@
-# GDCPay Todolist — Task Management API (Multi-User)
+# Todolist — Task Management API (Multi-User)
 
 Multi-user Task Management REST API built with Go, Fiber v3, GORM, PostgreSQL and Redis.
 
